@@ -4,6 +4,8 @@ A personal web app for logging food in grams, tracking calories and macros, reco
 
 **Stack:** React + TypeScript + Vite, Tailwind CSS, Supabase (Postgres + Auth), Recharts, Lucide icons, Netlify.
 
+Made by **Shashi Awari**.
+
 ---
 
 ## Features

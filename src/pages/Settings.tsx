@@ -55,6 +55,9 @@ export default function Settings() {
       <p className="muted text-center text-xs">
         Nutrition values are reference values per 100 g (mostly USDA FoodData Central). Check packaged foods against their label. This app does not give medical advice.
       </p>
+      <p className="pb-2 text-center text-sm font-medium text-zinc-600 dark:text-zinc-400">
+        Plate · Made by <span className="text-zinc-900 dark:text-zinc-100">Shashi Awari</span>
+      </p>
     </div>
   );
 }

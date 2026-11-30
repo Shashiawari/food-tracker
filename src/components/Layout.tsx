@@ -49,6 +49,7 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+        <p className="muted mt-auto px-3 pb-1 text-xs">Made by Shashi Awari</p>
       </aside>
 
       <main className="mx-auto w-full max-w-5xl px-4 pb-28 pt-5 sm:px-6 md:pb-10 md:pt-8">

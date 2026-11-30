@@ -13,6 +13,7 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
         </div>
         <div className="card">{children}</div>
         {footer && <div className="muted mt-5 text-center text-sm">{footer}</div>}
+        <p className="muted mt-8 text-center text-xs">Made by Shashi Awari</p>
       </div>
     </div>
   );
