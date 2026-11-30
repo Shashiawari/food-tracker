@@ -372,12 +372,12 @@ function CopyMeals({ date, onCopied }: { date: string; onCopied: () => void }) {
 
   return (
     <Card title="Copy meals from another day">
-      <div className="flex flex-wrap items-end gap-2">
-        <label>
+      <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
+        <label className="min-w-0 sm:w-44">
           <span className="label">From</span>
           <input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />
         </label>
-        <label>
+        <label className="min-w-0 sm:w-40">
           <span className="label">Meal</span>
           <select className="input" value={meal} onChange={(e) => setMeal(e.target.value as Meal | 'all')}>
             <option value="all">All meals</option>
@@ -388,7 +388,7 @@ function CopyMeals({ date, onCopied }: { date: string; onCopied: () => void }) {
             ))}
           </select>
         </label>
-        <button className="btn-secondary" onClick={copy} disabled={busy}>
+        <button className="btn-secondary col-span-2 sm:col-span-1" onClick={copy} disabled={busy}>
           <Copy className="h-4 w-4" /> {busy ? 'Copying…' : `Copy to ${date === today() ? 'today' : formatDay(date)}`}
         </button>
       </div>

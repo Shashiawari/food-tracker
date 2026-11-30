@@ -87,16 +87,16 @@ export default function History() {
       <PageHeader title="History" subtitle="Trends, averages and exports" />
 
       <Card>
-        <div className="flex flex-wrap items-end gap-3">
-          <label>
+        <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+          <label className="min-w-0 sm:w-44">
             <span className="label">From</span>
             <input type="date" className="input" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
           </label>
-          <label>
+          <label className="min-w-0 sm:w-44">
             <span className="label">To</span>
             <input type="date" className="input" value={to} min={from} max={t} onChange={(e) => setTo(e.target.value)} />
           </label>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="col-span-2 flex flex-wrap gap-1.5">
             {PRESETS.map((p) => (
               <button
                 key={p.id}
@@ -110,7 +110,7 @@ export default function History() {
               </button>
             ))}
           </div>
-          <div className="ml-auto">
+          <div className="col-span-2 sm:ml-auto">
             <Segmented
               label="Group by"
               value={view}

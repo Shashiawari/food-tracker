@@ -152,7 +152,7 @@ function WeightSection({ weights, target, loading, error, onChange }: { weights:
   return (
     <Card title="Weight">
       <form onSubmit={add} className="mb-4 flex flex-wrap items-end gap-2">
-        <label>
+        <label className="w-40 min-w-0">
           <span className="label">Date</span>
           <input type="date" className="input" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
         </label>
