@@ -1,0 +1,379 @@
+import { useState, type FormEvent } from 'react';
+import { Award, Check, Scale, Trash2, X } from 'lucide-react';
+import { dailyTotals, deleteWeight, getGoals, listPurchases, listWeights, loggedDates, saveGoals, saveWeight } from '../lib/api';
+import { formatEur, formatNum, round, sumMoney } from '../lib/calc';
+import { formatDay, isValidISODate, startOfMonth, startOfWeek, today } from '../lib/dates';
+import { longestStreak, milestones, requiredWeeklyChange, trackingStreak, weeklyConsistency, weightProgress } from '../lib/stats';
+import type { GoalType, Goals as GoalsT, WeightLog } from '../lib/types';
+import { useLoad } from '../lib/useLoad';
+import { parseNum, parseOptNum, rules, type Errors } from '../lib/validation';
+import { TrendLine } from '../components/Charts';
+import { Card, Empty, ErrorBox, Field, PageHeader, Progress, Segmented, Spinner, Stat } from '../components/ui';
+
+export default function Goals() {
+  const goals = useLoad(getGoals, []);
+  const weights = useLoad(listWeights, []);
+  const dates = useLoad(loggedDates, []);
+  const t = today();
+  const todayTotals = useLoad(() => dailyTotals(t, t), [t]);
+  const monthFrom = [startOfWeek(t), startOfMonth(t)].sort()[0];
+  const spend = useLoad(() => listPurchases(monthFrom, t), [monthFrom, t]);
+
+  if (goals.loading && !goals.data) return <Spinner />;
+  if (goals.error) return <ErrorBox message={goals.error} onRetry={goals.reload} />;
+  const g = goals.data!;
+  const w = weights.data ?? [];
+  const current = w.length ? w[w.length - 1].weight_kg : g.start_weight_kg;
+  const start = g.start_weight_kg ?? (w.length ? w[0].weight_kg : null);
+  const progress = weightProgress(g.goal_type, start, current, g.target_weight_kg);
+  const logged = dates.data ?? [];
+  const streak = trackingStreak(logged, t);
+  const best = longestStreak(logged);
+  const weeks = weeklyConsistency(logged, t, 4);
+  const ms = milestones({ totalDaysLogged: logged.length, longestStreak: best, progress, goal: g.goal_type });
+  const td = todayTotals.data?.[0];
+  const p = spend.data ?? [];
+  const weekSpend = sumMoney(p.filter((x) => x.purchase_date >= startOfWeek(t)).map((x) => x.price_eur));
+  const monthSpend = sumMoney(p.filter((x) => x.purchase_date >= startOfMonth(t)).map((x) => x.price_eur));
+  const remaining = current != null && g.target_weight_kg != null ? round(Math.abs(current - g.target_weight_kg), 1) : null;
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Goals" subtitle="Set targets and follow your progress" />
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card title="Weight goal">
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label="Current" value={current != null ? `${current} kg` : '–'} />
+            <Stat label="Target" value={g.target_weight_kg != null ? `${g.target_weight_kg} kg` : '–'} />
+          </div>
+          {progress != null ? (
+            <div className="mt-4">
+              <div className="mb-1 flex justify-between text-xs">
+                <span className="muted">{g.goal_type === 'maintain' ? 'Within range' : 'Progress'}</span>
+                <span className="tabular-nums">{Math.round(progress * 100)}%</span>
+              </div>
+              <Progress value={progress} max={1} label="Goal progress" />
+              {remaining != null && g.goal_type !== 'maintain' && (
+                <p className="muted mt-2 text-xs">{remaining === 0 ? 'Target reached.' : `${remaining} kg to go${g.target_date ? ` · target ${formatDay(g.target_date, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`}</p>
+              )}
+            </div>
+          ) : (
+            <p className="muted mt-3 text-xs">Set a start and target weight below to see progress.</p>
+          )}
+        </Card>
+
+        <Card title="Today">
+          <div className="space-y-3">
+            <Line label="Calories" value={td?.kcal ?? 0} goal={g.kcal_goal} unit="kcal" />
+            <Line label="Protein" value={td?.protein_g ?? 0} goal={g.protein_goal_g} unit="g" />
+            <Line label="Weekly budget" value={weekSpend} goal={g.weekly_budget_eur} money />
+            <Line label="Monthly budget" value={monthSpend} goal={g.monthly_budget_eur} money />
+          </div>
+        </Card>
+
+        <Card title="Consistency">
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label="Streak" value={`${streak} d`} />
+            <Stat label="Best streak" value={`${best} d`} />
+          </div>
+          <div className="mt-4 space-y-1.5">
+            {weeks.map((wk) => (
+              <div key={wk.weekStart} className="flex items-center gap-2 text-xs">
+                <span className="muted w-16 shrink-0">{formatDay(wk.weekStart, { day: 'numeric', month: 'short' })}</span>
+                <div className="flex-1">
+                  <Progress value={wk.days} max={7} label={`Week of ${wk.weekStart}`} />
+                </div>
+                <span className="w-8 text-right tabular-nums">{wk.days}/7</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      <WeightSection weights={w} target={g.target_weight_kg} loading={weights.loading && !weights.data} error={weights.error} onChange={weights.reload} />
+
+      <Card title="Milestones">
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {ms.map((m) => (
+            <li key={m.id} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${m.achieved ? 'border-accent-600/40 bg-accent-50 dark:bg-accent-700/10' : 'border-zinc-200 dark:border-zinc-800'}`}>
+              <Award className={`h-4 w-4 ${m.achieved ? 'text-accent-700 dark:text-accent-500' : 'text-zinc-400'}`} aria-hidden />
+              <span className={m.achieved ? '' : 'muted'}>{m.label}</span>
+              {m.achieved && <span className="sr-only">(achieved)</span>}
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <GoalForm key={g.user_id}goals={g} currentWeight={current} onSaved={goals.reload} />
+    </div>
+  );
+}
+
+function Line({ label, value, goal, unit = '', money }: { label: string; value: number; goal: number | null; unit?: string; money?: boolean }) {
+  return (
+    <div>
+      <div className="mb-1 flex justify-between text-xs">
+        <span className="muted">{label}</span>
+        <span className="tabular-nums">
+          {money ? formatEur(value) : `${formatNum(value)} ${unit}`}
+          {goal ? ` / ${money ? formatEur(goal) : `${goal} ${unit}`}` : ' · no goal'}
+        </span>
+      </div>
+      <Progress value={value} max={goal} label={label} />
+    </div>
+  );
+}
+
+function WeightSection({ weights, target, loading, error, onChange }: { weights: WeightLog[]; target: number | null; loading: boolean; error: string | null; onChange: () => void }) {
+  const [date, setDate] = useState(today());
+  const [kg, setKg] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    const v = parseNum(kg);
+    if (!rules.weight(v)) return setErr('Enter a weight between 20 and 400 kg.');
+    if (!isValidISODate(date) || date > today()) return setErr('Pick a valid date, not in the future.');
+    setBusy(true);
+    setErr(null);
+    try {
+      await saveWeight(date, round(v, 1));
+      setKg('');
+      onChange();
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : 'Could not save');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Weight">
+      <form onSubmit={add} className="mb-4 flex flex-wrap items-end gap-2">
+        <label>
+          <span className="label">Date</span>
+          <input type="date" className="input" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <label className="w-28">
+          <span className="label">Weight (kg)</span>
+          <input className="input" inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} placeholder="e.g. 85.4" />
+        </label>
+        <button className="btn-primary" disabled={busy}>
+          <Scale className="h-4 w-4" /> Log weight
+        </button>
+      </form>
+      {err && <ErrorBox message={err} />}
+      {error && <ErrorBox message={error} onRetry={onChange} />}
+      {loading ? (
+        <Spinner />
+      ) : weights.length === 0 ? (
+        <Empty title="No weigh-ins yet" text="Weigh yourself in the morning, a few times a week, for the clearest trend." />
+      ) : (
+        <>
+          {weights.length >= 2 ? (
+            <TrendLine data={weights.map((x) => ({ label: formatDay(x.log_date, { day: 'numeric', month: 'short' }), value: x.weight_kg }))} unit="kg" target={target} />
+          ) : (
+            <p className="muted text-sm">Log one more weigh-in to see the chart.</p>
+          )}
+          <details className="mt-3">
+            <summary className="muted cursor-pointer text-sm">All entries ({weights.length})</summary>
+            <ul className="mt-2 max-h-64 divide-y divide-zinc-100 overflow-auto dark:divide-zinc-800">
+              {[...weights].reverse().map((x) => (
+                <WeightRow key={x.id} w={x} onDeleted={onChange} />
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function WeightRow({ w, onDeleted }: { w: WeightLog; onDeleted: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <li className="flex items-center justify-between py-1.5 text-sm">
+      <span>{formatDay(w.log_date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
+      <span className="flex items-center gap-2">
+        <span className="tabular-nums">{w.weight_kg} kg</span>
+        {confirm ? (
+          <>
+            <button className="btn-danger text-xs" onClick={() => deleteWeight(w.id).then(onDeleted)}>
+              Delete
+            </button>
+            <button className="btn-ghost p-1" onClick={() => setConfirm(false)} aria-label="Cancel">
+              <X className="h-4 w-4" />
+            </button>
+          </>
+        ) : (
+          <button className="btn-ghost p-1" onClick={() => setConfirm(true)} aria-label="Delete weigh-in">
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </span>
+    </li>
+  );
+}
+
+const s = (v: number | null) => (v == null ? '' : String(v));
+
+function GoalForm({ goals: g, currentWeight, onSaved }: { goals: GoalsT; currentWeight: number | null; onSaved: () => void }) {
+  const [type, setType] = useState<GoalType>(g.goal_type);
+  const [v, setV] = useState({
+    start: s(g.start_weight_kg ?? currentWeight),
+    target: s(g.target_weight_kg),
+    date: g.target_date ?? '',
+    kcal: s(g.kcal_goal),
+    protein: s(g.protein_goal_g),
+    carbs: s(g.carbs_goal_g),
+    fat: s(g.fat_goal_g),
+    week: s(g.weekly_budget_eur),
+    month: s(g.monthly_budget_eur),
+  });
+  const [errors, setErrors] = useState<Errors>({});
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => {
+    setSaved(false);
+    setV((x) => ({ ...x, [k]: e.target.value }));
+  };
+
+  const n = {
+    start: parseOptNum(v.start),
+    target: parseOptNum(v.target),
+    kcal: parseOptNum(v.kcal),
+    protein: parseOptNum(v.protein),
+    carbs: parseOptNum(v.carbs),
+    fat: parseOptNum(v.fat),
+    week: parseOptNum(v.week),
+    month: parseOptNum(v.month),
+  };
+  const weekly = requiredWeeklyChange(currentWeight ?? n.start, n.target, today(), v.date || null);
+  const ref = currentWeight ?? n.start;
+  const warnings: string[] = [];
+  if (n.kcal != null && n.kcal > 0 && n.kcal < 1200) warnings.push('A calorie goal under 1,200 kcal is very low for most adults. Consider a moderate deficit and check with a professional.');
+  if (weekly != null && ref && Math.abs(weekly) > ref * 0.01)
+    warnings.push(`This target date needs about ${Math.abs(round(weekly, 2))} kg per week, which is faster than the usual safe pace of 0.5–1% of body weight per week. A later date is easier to sustain.`);
+  if (n.kcal && n.protein != null && n.carbs != null && n.fat != null) {
+    const macroKcal = n.protein * 4 + n.carbs * 4 + n.fat * 9;
+    if (Math.abs(macroKcal - n.kcal) > n.kcal * 0.1) warnings.push(`Your macro goals add up to about ${Math.round(macroKcal)} kcal, which differs from your calorie goal.`);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const errs: Errors = {};
+    const intIn = (x: number | null, lo: number, hi: number) => x == null || (Number.isFinite(x) && x >= lo && x <= hi);
+    if (!intIn(n.start, 20, 400)) errs.start = '20–400 kg';
+    if (!intIn(n.target, 20, 400)) errs.target = '20–400 kg';
+    if (v.date && (!isValidISODate(v.date) || v.date <= today())) errs.date = 'Pick a future date';
+    if (!intIn(n.kcal, 800, 8000)) errs.kcal = '800–8000 kcal';
+    if (!intIn(n.protein, 0, 600)) errs.protein = '0–600 g';
+    if (!intIn(n.carbs, 0, 1200)) errs.carbs = '0–1200 g';
+    if (!intIn(n.fat, 0, 500)) errs.fat = '0–500 g';
+    if (!intIn(n.week, 0, 100000)) errs.week = '0 € or more';
+    if (!intIn(n.month, 0, 100000)) errs.month = '0 € or more';
+    if (type === 'loss' && n.start != null && n.target != null && n.target >= n.start) errs.target = 'For weight loss, target must be below start';
+    if (type === 'gain' && n.start != null && n.target != null && n.target <= n.start) errs.target = 'For weight gain, target must be above start';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setBusy(true);
+    setSaveErr(null);
+    try {
+      const int = (x: number | null) => (x == null ? null : Math.round(x));
+      const r1 = (x: number | null) => (x == null ? null : round(x, 1));
+      const r2 = (x: number | null) => (x == null ? null : round(x, 2));
+      await saveGoals({
+        goal_type: type,
+        start_weight_kg: r1(n.start),
+        target_weight_kg: r1(n.target),
+        target_date: v.date || null,
+        kcal_goal: int(n.kcal),
+        protein_goal_g: int(n.protein),
+        carbs_goal_g: int(n.carbs),
+        fat_goal_g: int(n.fat),
+        weekly_budget_eur: r2(n.week),
+        monthly_budget_eur: r2(n.month),
+      });
+      setSaved(true);
+      onSaved();
+    } catch (err) {
+      setSaveErr(err instanceof Error ? err.message : 'Could not save');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Edit goals">
+      <form onSubmit={submit} className="space-y-5" noValidate>
+        <Segmented
+          label="Goal type"
+          value={type}
+          onChange={(x) => {
+            setSaved(false);
+            setType(x);
+          }}
+          options={[
+            { id: 'loss', label: 'Lose weight' },
+            { id: 'maintain', label: 'Maintain' },
+            { id: 'gain', label: 'Gain weight' },
+          ]}
+        />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Field label="Start weight (kg)" error={errors.start}>
+            <input className="input" inputMode="decimal" value={v.start} onChange={set('start')} />
+          </Field>
+          <Field label="Target weight (kg)" error={errors.target}>
+            <input className="input" inputMode="decimal" value={v.target} onChange={set('target')} />
+          </Field>
+          <Field label="Target date" error={errors.date}>
+            <input type="date" className="input" value={v.date} onChange={set('date')} />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Field label="Calories / day" error={errors.kcal}>
+            <input className="input" inputMode="numeric" value={v.kcal} onChange={set('kcal')} />
+          </Field>
+          <Field label="Protein (g)" error={errors.protein}>
+            <input className="input" inputMode="numeric" value={v.protein} onChange={set('protein')} />
+          </Field>
+          <Field label="Carbs (g)" error={errors.carbs}>
+            <input className="input" inputMode="numeric" value={v.carbs} onChange={set('carbs')} />
+          </Field>
+          <Field label="Fat (g)" error={errors.fat}>
+            <input className="input" inputMode="numeric" value={v.fat} onChange={set('fat')} />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Field label="Weekly budget (€)" error={errors.week}>
+            <input className="input" inputMode="decimal" value={v.week} onChange={set('week')} />
+          </Field>
+          <Field label="Monthly budget (€)" error={errors.month}>
+            <input className="input" inputMode="decimal" value={v.month} onChange={set('month')} />
+          </Field>
+        </div>
+        {warnings.length > 0 && (
+          <ul className="space-y-1 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            {warnings.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        )}
+        {saveErr && <ErrorBox message={saveErr} />}
+        <div className="flex items-center gap-3">
+          <button className="btn-primary" disabled={busy}>
+            {busy ? 'Saving…' : 'Save goals'}
+          </button>
+          {saved && (
+            <span className="flex items-center gap-1 text-sm text-accent-700 dark:text-accent-500" role="status">
+              <Check className="h-4 w-4" /> Saved
+            </span>
+          )}
+        </div>
+      </form>
+    </Card>
+  );
+}
