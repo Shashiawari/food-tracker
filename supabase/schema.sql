@@ -43,6 +43,14 @@ create table if not exists public.user_goals (
   updated_at timestamptz not null default now()
 );
 
+-- Body data for automatic calorie/macro targets (also in migrations/002_auto_targets.sql).
+alter table public.user_goals add column if not exists sex text check (sex in ('male', 'female'));
+alter table public.user_goals add column if not exists birth_year integer check (birth_year between 1900 and 2100);
+alter table public.user_goals add column if not exists height_cm numeric(4,1) check (height_cm between 100 and 250);
+alter table public.user_goals add column if not exists activity text check (activity in ('sedentary', 'light', 'moderate', 'active', 'very_active'));
+alter table public.user_goals add column if not exists pace_kg_week numeric(3,2) not null default 0.5 check (pace_kg_week between 0.1 and 1.0);
+alter table public.user_goals add column if not exists auto_targets boolean not null default true;
+
 -- ---------------------------------------------------------------------
 -- Foods: predefined (user_id is null) and custom (user_id = owner)
 -- All nutrition values are per 100 g.

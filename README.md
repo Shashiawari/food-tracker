@@ -15,7 +15,7 @@ A personal web app for logging food in grams, tracking calories and macros, reco
 | **Food Tracker** | Searchable food picker, suggested servings, breakfast/lunch/dinner/snacks, any date, edit/delete, frequent foods (one tap prefills the food and your last quantity), copy meals from another day, daily totals |
 | **Food Database** | 176 predefined foods across 14 categories with raw and cooked values listed separately. Add, edit and delete your own custom foods |
 | **Expenses** | Grocery purchases (item, g/kg, price, date, store, notes), with €/kg, €/100 g, weekly/monthly totals, budget bars, and spending by category. **Estimated cost of food eaten** is shown separately so nothing is counted twice |
-| **Goals** | Goal type, start/target weight, target date, calorie/macro goals, weekly/monthly budget, weight log with chart, progress %, kg remaining, weekly consistency, streaks, milestones, and gentle warnings for very low calories or a too-fast pace |
+| **Goals** | Enter sex, age, height (cm or feet/inches), activity level, current and target weight, and pace: daily calories and protein/carbs/fat are **calculated automatically** and recalculated when you log a new weight (or set them manually). Also weekly/monthly budget, weight log with chart, progress %, estimated date to reach your target, weekly consistency, streaks, milestones, and gentle warnings for very low calories or a too-fast pace |
 | **History** | Daily/weekly/monthly views of calories, protein, weight, grocery spend and food cost; most-eaten foods; averages; date filter; CSV export |
 | **Settings** | Light/dark/system theme (saved to your account), display name, change password, sign out |
 
@@ -26,6 +26,7 @@ A personal web app for logging food in grams, tracking calories and macros, reco
 - **Portion cost:** when you log a food, the app looks up your latest grocery purchase linked to that food (or the custom food's own price) and stores `€/kg × grams / 1000` with the entry.
 - **No double-counting:** grocery purchases are money actually spent. Portion costs are estimates of what you ate. They're shown in separate cards and never added together.
 - **History stays fixed:** every log entry stores a snapshot of the food's per-100 g values and €/kg. Editing or deleting a food later never changes past days.
+- **Automatic daily targets:** resting burn (BMR) uses the Mifflin-St Jeor equation (`10 × kg + 6.25 × cm − 5 × age + 5` for men, `− 161` for women), multiplied by an activity factor (1.2–1.9) for maintenance calories. Losing or gaining subtracts or adds `pace × 7700 / 7` kcal a day. Safety limits: weight loss is capped at about 1% of body weight per week, calories never go below resting burn (and at least 1,500 kcal for men / 1,200 for women), and gain is capped at 0.5 kg per week. Protein is 2 g per kg of goal weight when losing (1.8 g/kg gaining, 1.6 maintaining), fat is 25% of calories, and carbs are the rest.
 - **Server-side checks:** a database trigger recalculates entry totals from quantity × per-100 g values, so stored totals are always consistent.
 
 ### About the food values
@@ -71,6 +72,7 @@ food-tracker/
 1. Create a project at [supabase.com](https://supabase.com) (the free plan is enough).
 2. Open **SQL Editor → New query**, paste the whole of `supabase/schema.sql`, and click **Run**.
 3. Open another query, paste `supabase/seed.sql`, and click **Run**. You should now have 176 rows in `public.foods`.
+   - **Updating an existing project?** Also run the files in `supabase/migrations/` (for example `002_auto_targets.sql`). They're safe to run more than once.
 4. Open **Authentication → URL Configuration**:
    - **Site URL:** `http://localhost:5173` for now. Change it to your Netlify URL after deploying.
    - **Redirect URLs:** add `http://localhost:5173/**` and, later, `https://YOUR-SITE.netlify.app/**`.

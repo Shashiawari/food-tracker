@@ -79,9 +79,9 @@ export default function Dashboard() {
       {noGoals && (
         <Card>
           <p className="text-sm">
-            Set your calorie, protein and weight goals to unlock progress tracking.{' '}
+            Enter your age, height, weight and target, and your daily calories and macros are calculated for you.{' '}
             <Link to="/goals" className="font-semibold text-accent-700 dark:text-accent-500">
-              Set goals →
+              Set up goals →
             </Link>
           </p>
         </Card>

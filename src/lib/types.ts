@@ -99,6 +99,13 @@ export interface Goals {
   fat_goal_g: number | null;
   weekly_budget_eur: number | null;
   monthly_budget_eur: number | null;
+  // Body data for automatic targets (migration 002)
+  sex: 'male' | 'female' | null;
+  birth_year: number | null;
+  height_cm: number | null;
+  activity: 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active' | null;
+  pace_kg_week: number;
+  auto_targets: boolean;
 }
 
 export interface DailyTotal {

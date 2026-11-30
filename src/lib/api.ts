@@ -27,7 +27,7 @@ function normalize<T extends object>(row: T, keys: string[]): T {
 const FOOD_NUM = ['kcal_100g', 'protein_100g', 'carbs_100g', 'fat_100g', 'serving_g', 'purchase_price_eur', 'purchase_qty_g'];
 const ENTRY_NUM = [...FOOD_NUM, 'quantity_g', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'price_per_kg_eur', 'cost_eur'];
 const PURCHASE_NUM = ['quantity_g', 'price_eur'];
-const GOAL_NUM = ['start_weight_kg', 'target_weight_kg', 'kcal_goal', 'protein_goal_g', 'carbs_goal_g', 'fat_goal_g', 'weekly_budget_eur', 'monthly_budget_eur'];
+const GOAL_NUM = ['start_weight_kg', 'target_weight_kg', 'kcal_goal', 'protein_goal_g', 'carbs_goal_g', 'fat_goal_g', 'weekly_budget_eur', 'monthly_budget_eur', 'birth_year', 'height_cm', 'pace_kg_week'];
 const TOTAL_NUM = ['kcal', 'protein_g', 'carbs_g', 'fat_g', 'cost_eur', 'entries'];
 
 async function uid(): Promise<string> {
@@ -250,15 +250,35 @@ export async function deleteWeight(id: string): Promise<void> {
 export async function getGoals(): Promise<Goals> {
   const user_id = await uid();
   const row = check(await supabase.from('user_goals').select('*').eq('user_id', user_id).maybeSingle());
-  if (row) return normalize(row as Goals, GOAL_NUM);
+  if (row) return withGoalDefaults(normalize(row as Goals, GOAL_NUM));
   // Row is normally created by the signup trigger; create it if missing.
   const created = check(await supabase.from('user_goals').insert({ user_id }).select().single());
-  return normalize(created as Goals, GOAL_NUM);
+  return withGoalDefaults(normalize(created as Goals, GOAL_NUM));
 }
 
-export async function saveGoals(patch: Omit<Goals, 'user_id'>): Promise<void> {
+// Databases created before migration 002 have no body-data columns yet.
+function withGoalDefaults(g: Goals): Goals {
+  return {
+    ...g,
+    sex: g.sex ?? null,
+    birth_year: g.birth_year ?? null,
+    height_cm: g.height_cm ?? null,
+    activity: g.activity ?? null,
+    pace_kg_week: g.pace_kg_week ?? 0.5,
+    auto_targets: g.auto_targets ?? true,
+  };
+}
+
+export const MIGRATION_HINT =
+  'Your database needs a one-time update for automatic calorie targets: in Supabase open SQL Editor, paste supabase/migrations/002_auto_targets.sql, and click Run. Then save again.';
+
+export async function saveGoals(patch: Partial<Omit<Goals, 'user_id'>>): Promise<void> {
   const user_id = await uid();
-  check(await supabase.from('user_goals').upsert({ user_id, ...patch }));
+  const res = await supabase.from('user_goals').upsert({ user_id, ...patch });
+  // PGRST204 = a column in the payload doesn't exist yet (migration not run).
+  const e = res.error as { code?: string; message: string } | null;
+  if (e && (e.code === 'PGRST204' || (/column/i.test(e.message) && /schema cache/i.test(e.message)))) throw new Error(MIGRATION_HINT);
+  check(res);
 }
 
 export async function getPreferences(): Promise<{ theme: Theme }> {
